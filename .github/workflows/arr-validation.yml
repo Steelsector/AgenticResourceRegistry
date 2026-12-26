@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Steelsector <2384424+Steelsector@users.noreply.github.com>
+# SPDX-License-Identifier: Apache-2.0
+
+name: ARR fork validation
+on:
+  push:
+    branches: [validation/arr-tests]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'Steelsector/AgenticResourceRegistry' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        revision:
+          - '07c3f3adacf37eda23e37c157a00ddda86eab647' # 2169
+          - '8fa9245af83589816e6d098a106dbc5d444f81de' # 2173
+          - '62e8952efb2ed48957930a3d44c1865cb4ebd1d8' # 2170
+        python: ['3.11', '3.12', '3.13', '3.14']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.revision }}"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
+        with:
+          standalone: true
+          cache: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
+        with:
+          enable-cache: false
+      - run: uv python install "$UV_PYTHON"
+      - run: uv sync --locked --group dev
+        working-directory: observal-server
+      - if: matrix.python == '3.13'
+        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5
+      - if: matrix.python == '3.13'
+        run: |
+          uv tool run ruff@0.15.12 check .
+          uv tool run ruff@0.15.12 format --check .
+      - run: make test
